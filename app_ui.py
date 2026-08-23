@@ -5,7 +5,10 @@ from datetime import datetime
 import os
 import pandas as pd 
 
-BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:8000")
+BASE_URL = os.getenv(
+    "API_BASE_URL",
+    "http://127.0.0.1:8000"
+).rstrip("/")
 
 st.set_page_config(page_title="E-Commerce UI", layout="wide")
 st.markdown("""
@@ -62,18 +65,40 @@ tab1, tab2, tab3, tab4 = st.tabs([
 with tab1:
     st.subheader("📦 Product List")
 
-    res = requests.get(f"{BASE_URL}/products")
+    try:
+        res = requests.get(
+            f"{BASE_URL}/products",
+            timeout=30
+        )
 
-    if res.status_code == 200:
-        data = res.json()["items"]
+        if res.ok:
+            response_data = res.json()
 
-        for item in data:
-            item["seller_name"] = item.get("seller", {}).get("name")
+            # Supports {"items": [...]} and direct [...]
+            data = (
+                response_data.get("items", [])
+                if isinstance(response_data, dict)
+                else response_data
+            )
 
-        df = pd.DataFrame(data)
-        st.dataframe(df, use_container_width=True)
-    else:
-        st.warning("Error loading data")
+            if not isinstance(data, list):
+                st.error("Invalid product response from backend")
+                st.json(response_data)
+            else:
+                for item in data:
+                    seller = item.get("seller") or {}
+                    item["seller_name"] = seller.get("name")
+
+                st.dataframe(
+                    pd.DataFrame(data),
+                    use_container_width=True
+                )
+        else:
+            st.error(f"Backend error: HTTP {res.status_code}")
+            st.code(res.text)
+
+    except requests.exceptions.RequestException as error:
+        st.error(f"Cannot connect to backend: {error}")
 
 
 # ---------------- ADD ----------------
